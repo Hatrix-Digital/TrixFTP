@@ -756,11 +756,12 @@
       const base = ev.fileName.replace(/(\.[^.]*)?$/, (ext) => '-1' + (ext || ''));
       ui.promptBox('Rename destination to', base, (newDst) => newDst && answer('rename', newDst));
     };
+    const def = (ev.defaultAction === 'resume' || ev.defaultAction === 'skip') ? ev.defaultAction : 'overwrite';
     ui.openModal({
       title: 'File already exists',
       body,
       buttons: [
-        { label: 'Overwrite', primary: true, click: () => answer('overwrite') },
+        { label: 'Overwrite', primary: def === 'overwrite', click: () => answer('overwrite') },
         { label: 'Resume', click: () => answer('resume') },
         { label: 'Rename…', click: renamePrompt },
         { label: 'Skip', click: () => answer('skip') },

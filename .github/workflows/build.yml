@@ -3,6 +3,11 @@ name: Build & Release
 # Builds native installers for Windows / macOS / Linux.
 # Run automatically when a vX.Y.Z tag is pushed, or manually from the Actions tab.
 # All artifacts are uploaded to the run; tag runs also create a GitHub Release.
+#
+# Artifacts:
+#   Windows  - Electron (NSIS installer + portable exe) and native WinUI 3 app (zip)
+#   macOS    - Electron dmg + zip for Intel (x64) and Apple silicon (arm64)
+#   Linux    - Electron AppImage + deb (amd64)
 
 on:
   push:
@@ -25,11 +30,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            pretty: Windows x64
+            pretty: Windows x64 (Electron)
           - os: macos-latest
-            pretty: macOS
+            pretty: macOS (Electron, x64 + arm64)
           - os: ubuntu-latest
-            pretty: Linux x64
+            pretty: Linux x64 (Electron)
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,9 +56,9 @@ jobs:
         if: runner.os == 'Windows'
         run: npx electron-builder --win nsis portable --publish never
 
-      - name: Build macOS (dmg + zip)
+      - name: Build macOS (dmg + zip, Intel + Apple silicon)
         if: runner.os == 'macOS'
-        run: npx electron-builder --mac dmg zip --publish never
+        run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
 
       - name: Build Linux (AppImage + deb)
         if: runner.os == 'Linux'
@@ -73,9 +78,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  winui:
+    name: Windows native (WinUI 3, x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish WinUI 3 app (self-contained)
+        run: dotnet publish winui/TrixFTP/TrixFTP.csproj -c Release -r win-x64 --self-contained true -p:WindowsAppSDKSelfContained=true -o winui-out
+
+      - name: Zip WinUI 3 app
+        shell: pwsh
+        run: |
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force -Path build-out | Out-Null
+          Compress-Archive -Path winui-out\* -DestinationPath "build-out\TrixFTP-WinUI-$ver-win-x64.zip"
+
+      - name: Upload WinUI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrixFTP-WinUI
+          path: build-out/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [build, winui]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -90,14 +123,17 @@ jobs:
           files: build-out/*
           generate_release_notes: true
           body: |
-            **TrixFTP installer v${{ github.ref_name }}**
+            **TrixFTP ${{ github.ref_name }}**
 
             | Platform | Files |
             |---|---|
-            | Windows x64 | `TrixFTP Setup *.exe` (installer) + portable |
-            | macOS | `*.dmg` + `*.zip` (unsigned — right-click → Open) |
-            | Linux | `*.AppImage` + `*.deb` |
+            | Windows x64 - native WinUI 3 app | `TrixFTP-WinUI-*.zip` (unpack `TrixFTP.exe`) |
+            | Windows x64 - Electron | `TrixFTP.Setup.*.exe` (installer) + portable `TrixFTP.*.exe` |
+            | macOS Apple silicon (arm64) | `TrixFTP-*-arm64.dmg` + `*-arm64-mac.zip` (unsigned - right-click -> Open) |
+            | macOS Intel (x64) | `TrixFTP-*.dmg` + `*-mac.zip` (unsigned - right-click -> Open) |
+            | Linux x64 | `*.AppImage` + `*.deb` |
 
+            Windows users can choose the native WinUI 3 build or the Electron build; features are the same.
             Builds are not code-signed.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
