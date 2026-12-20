@@ -26,8 +26,9 @@ UI in `renderer/`, tests in `test/`. Latest installers are on the
 
 ## Website (this folder)
 
-Static landing page (plain HTML + CSS + small inline JavaScript, no external scripts) with
-demo screenshots in `assets/`. All data shown in the screenshots is demo data.
+Static landing page (plain HTML + CSS + small inline JavaScript, no external scripts;
+web fonts load from Google Fonts with system fallbacks) with demo screenshots in `assets/`.
+All data shown in the screenshots is demo data.
 
 ```bash
 # local preview of the site
